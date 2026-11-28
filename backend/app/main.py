@@ -27,10 +27,9 @@ def create_app(
     if load_models_on_startup is None:
         load_models_on_startup = os.environ.get("RAG_SKIP_STARTUP_MODELS", "0") != "1"
 
-    container = AppContainer(cfg)
-
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        container = AppContainer(cfg)
         app.state.container = container
         container.startup(load_models=load_models_on_startup)
         logger.info("%s backend started at http://%s:%d", cfg.app_name, cfg.host, cfg.port)
@@ -46,7 +45,6 @@ def create_app(
         description="High-Accuracy Local RAG System with Automatic GPU/CPU Detection",
         lifespan=lifespan,
     )
-    app.state.container = container
 
     app.add_middleware(
         CORSMiddleware,

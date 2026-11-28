@@ -137,15 +137,28 @@ class RAGPipeline:
         if ans_val.warning:
             warnings.append(ans_val.warning)
 
+        final_answer = cit_res.cleaned_answer
+        final_sources = cit_res.citations if sufficient else []
+        is_insufficient = not sufficient or ans_val.insufficient_evidence
+
+        if ans_val.hallucination_blocked:
+            final_answer = (
+                f"{INSUFFICIENT_EVIDENCE_RESPONSE}\n\n"
+                "Reason: The candidate answer contained claims or numbers not supported by the retrieved document evidence."
+            )
+            final_sources = []
+            is_insufficient = True
+            warnings.append("Blocked ungrounded answer during Stage 6 verification.")
+
         total_ms = (time.perf_counter() - t0) * 1000.0
         return RAGResponse(
-            answer=cit_res.cleaned_answer,
-            sources=cit_res.citations if sufficient else [],
+            answer=final_answer,
+            sources=final_sources,
             inspection=inspection,
             validation=ans_val,
             generation_duration_ms=round(gen_ms, 2),
             total_duration_ms=round(total_ms, 2),
-            insufficient_evidence=not sufficient or ans_val.insufficient_evidence,
+            insufficient_evidence=is_insufficient,
             model_used=self.llama_engine.active_model_name or "not-loaded",
             warnings=warnings,
         )
@@ -193,10 +206,24 @@ class RAGPipeline:
         ans_val = self.answer_validator.validate_answer(query, cit_res.cleaned_answer, selected_chunks)
         total_ms = (time.perf_counter() - t0) * 1000.0
 
+        final_answer = cit_res.cleaned_answer
+        final_sources = [s.model_dump() for s in (cit_res.citations if sufficient else [])]
+        is_insufficient = not sufficient or ans_val.insufficient_evidence
+        warning_msg = ans_val.warning
+
+        if ans_val.hallucination_blocked:
+            final_answer = (
+                f"{INSUFFICIENT_EVIDENCE_RESPONSE}\n\n"
+                "Reason: The candidate answer contained claims or numbers not supported by the retrieved document evidence."
+            )
+            final_sources = []
+            is_insufficient = True
+            warning_msg = (warning_msg + " Blocked ungrounded response." if warning_msg else "Blocked ungrounded response.")
+
         yield {
             "type": "final",
-            "answer": cit_res.cleaned_answer,
-            "sources": [s.model_dump() for s in (cit_res.citations if sufficient else [])],
+            "answer": final_answer,
+            "sources": final_sources,
             "inspection": inspection.model_dump(),
             "validation": {
                 "faithfulness_score": ans_val.faithfulness_score,
@@ -205,8 +232,8 @@ class RAGPipeline:
                 "unsupported_claims": ans_val.unsupported_claims,
                 "ungrounded_numbers": ans_val.ungrounded_numbers,
                 "removed_citations": cit_res.removed_citations,
-                "warning": ans_val.warning,
-                "insufficient_evidence": not sufficient or ans_val.insufficient_evidence,
+                "warning": warning_msg,
+                "insufficient_evidence": is_insufficient,
                 "generation_duration_ms": round(gen_ms, 2),
                 "total_duration_ms": round(total_ms, 2),
                 "model_used": self.llama_engine.active_model_name or "not-loaded",

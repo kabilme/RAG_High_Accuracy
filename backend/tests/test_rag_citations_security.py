@@ -127,3 +127,53 @@ def test_rag_pipeline_refuses_insufficient_evidence_end_to_end(
     assert INSUFFICIENT_EVIDENCE_RESPONSE in res.answer
     assert res.sources == []
 
+
+def test_accidental_keyword_overlap_rejected_at_stage_3() -> None:
+    av = AnswerValidator()
+    # Reproduces "what is the speed of light?" against a CCTV spreadsheet containing "Low Light" and "Shutter Speed"
+    suff = av.assess_evidence_sufficiency(
+        "what is the speed of light?",
+        [
+            {
+                "text": "| Camera Model | Resolution | Low Light | Shutter Speed |\n| Hikvision DS-2CD | 4MP | 0.005 Lux | 1/3s |",
+                "rerank_score": -2.55,
+                "dense_score": 0.601,
+            }
+        ],
+        reranker_enabled=True,
+    )
+    assert suff.sufficient is False
+
+
+def test_stage_6_blocks_ungrounded_hallucination_and_clears_sources(
+    test_container: AppContainer,
+    sample_files: dict[str, Path],
+    monkeypatch,
+) -> None:
+    test_container.document_service.submit_upload(
+        filename="Quarterly_Metrics.xlsx",
+        content=sample_files["xlsx"].read_bytes(),
+        background=False,
+    )
+    # Force Stage 3 to pass and force generator to emit an ungrounded outside-knowledge answer
+    monkeypatch.setattr(
+        test_container.rag_pipeline.answer_validator,
+        "assess_evidence_sufficiency",
+        lambda *args, **kwargs: type("S", (), {"sufficient": True, "reason": None})(),
+    )
+    monkeypatch.setattr(
+        test_container.rag_pipeline.answer_generator,
+        "generate",
+        lambda *args, **kwargs: (
+            "The speed of light in a vacuum is approximately 299,792,458 meters per second "
+            "[Source: Quarterly_Metrics.xlsx, Page: 1, Section: Sheet: Revenue]."
+        ),
+    )
+
+    res = test_container.rag_pipeline.run("What was Q2-2026 revenue?")
+    assert res.insufficient_evidence is True
+    assert INSUFFICIENT_EVIDENCE_RESPONSE in res.answer
+    assert "299,792,458" not in res.answer
+    assert res.sources == []
+    assert "299,792,458" in res.validation.ungrounded_numbers
+
