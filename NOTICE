@@ -1,0 +1,26 @@
+Local High-Accuracy RAG System
+Copyright 2026 kabilme
+
+This project's original source code is licensed under the Apache License, Version 2.0
+(see LICENSE).
+
+Third-Party Dependency & Model Notices
+--------------------------------------
+When distributing, hosting over a network, or deploying this application, note the
+licenses of third-party runtime dependencies and locally downloaded models:
+
+- PyMuPDF (pymupdf): Licensed under AGPL-3.0 (or commercial license from Artifex).
+  If you redistribute or offer this application as a network service without an
+  Artifex commercial license, you must comply with AGPL-3.0 obligations or swap
+  backend/app/ingestion/pdf_loader.py to a permissive PDF library (e.g., pypdf).
+- llama.cpp / llama-cpp-python: MIT License
+- FastAPI / Pydantic / Uvicorn / React / Vite / Tailwind CSS / Lucide: MIT License
+- ONNX Runtime DirectML (onnxruntime-directml): MIT License
+- Qdrant Client (qdrant-client): Apache License 2.0
+- Sentence Transformers / Hugging Face Transformers / RapidOCR: Apache License 2.0
+- PyTorch / NumPy / SciPy / scikit-learn: BSD-3-Clause License
+- rank-bm25: Apache License 2.0
+- Local Model Weights (downloaded separately into models/): Governed by each
+  upstream model's respective license (e.g., Qwen2.5-1.5B-Instruct under Apache-2.0,
+  BAAI/bge-small-en-v1.5 under MIT, cross-encoder/ms-marco-MiniLM-L-6-v2 under Apache-2.0).
+
