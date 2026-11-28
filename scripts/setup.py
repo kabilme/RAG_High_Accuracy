@@ -1,4 +1,4 @@
-"""Hardware-aware environment setup script for Windows and Linux."""
+"""Hardware-aware environment setup script for Windows, Linux, and macOS."""
 
 from __future__ import annotations
 
@@ -12,9 +12,12 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
-def run(cmd: list[str], cwd: Path | None = None) -> int:
+def run(cmd: list[str], cwd: Path | None = None, extra_env: dict[str, str] | None = None) -> int:
     print(">>", " ".join(cmd))
-    return subprocess.run(cmd, cwd=str(cwd or PROJECT_ROOT)).returncode
+    env = dict(os.environ)
+    if extra_env:
+        env.update(extra_env)
+    return subprocess.run(cmd, cwd=str(cwd or PROJECT_ROOT), env=env).returncode
 
 
 def detect_gpu_vendor_hint() -> str:
@@ -64,10 +67,12 @@ def main() -> int:
         rc = run([str(py_exe), "-m", "pip", "install", "torch", "--index-url", "https://download.pytorch.org/whl/cu124"])
         if rc != 0:
             run([str(py_exe), "-m", "pip", "install", "torch", "--index-url", "https://download.pytorch.org/whl/cpu"])
+    elif hw_kind == "apple_metal":
+        run([str(py_exe), "-m", "pip", "install", "torch"])
     else:
         run([str(py_exe), "-m", "pip", "install", "torch", "--index-url", "https://download.pytorch.org/whl/cpu"])
 
-    # Install llama-cpp-python wheel matching detected backend with CPU fallback
+    # Install llama-cpp-python & ONNX Runtime matching platform and detected GPU backend
     if platform.system() == "Windows":
         if hw_kind == "nvidia_cuda":
             rc = run([
@@ -88,16 +93,45 @@ def main() -> int:
                 str(py_exe), "-m", "pip", "install",
                 "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38/llama_cpp_python-0.3.38-py3-none-win_amd64.whl",
             ])
-        # Windows DirectML acceleration for Intel/AMD/NVIDIA ONNX embeddings/rerankers
-        if hw_kind in {"vulkan", "nvidia_cuda"}:
-            run([str(py_exe), "-m", "pip", "install", "onnxruntime-directml"])
-    else:
-        run([str(py_exe), "-m", "pip", "install", "llama-cpp-python"])
 
-    # Install core backend requirements
+        # Windows ONNX Runtime (DirectML on supported GPU systems, CPU onnxruntime otherwise)
+        if hw_kind in {"vulkan", "nvidia_cuda"}:
+            if run([str(py_exe), "-m", "pip", "install", "onnxruntime-directml"]) != 0:
+                run([str(py_exe), "-m", "pip", "install", "onnxruntime"])
+        else:
+            run([str(py_exe), "-m", "pip", "install", "onnxruntime"])
+    else:
+        # Linux & macOS
+        if hw_kind == "nvidia_cuda":
+            rc = run(
+                [str(py_exe), "-m", "pip", "install", "llama-cpp-python", "--no-cache-dir"],
+                extra_env={"CMAKE_ARGS": "-DGGML_CUDA=on"},
+            )
+        elif hw_kind == "vulkan":
+            rc = run(
+                [str(py_exe), "-m", "pip", "install", "llama-cpp-python", "--no-cache-dir"],
+                extra_env={"CMAKE_ARGS": "-DGGML_VULKAN=on"},
+            )
+        elif hw_kind == "apple_metal":
+            rc = run(
+                [str(py_exe), "-m", "pip", "install", "llama-cpp-python", "--no-cache-dir"],
+                extra_env={"CMAKE_ARGS": "-DGGML_METAL=on"},
+            )
+        else:
+            rc = 1
+
+        if rc != 0:
+            print("Installing CPU llama-cpp-python...")
+            run([str(py_exe), "-m", "pip", "install", "llama-cpp-python"])
+
+    # Install core backend requirements (includes onnxruntime on Linux & macOS)
     req_file = PROJECT_ROOT / "backend" / "requirements.txt"
     if run([str(py_exe), "-m", "pip", "install", "-r", str(req_file)]) != 0:
         return 1
+
+    # Verify onnxruntime is importable on every platform for RapidOCR / ONNX backends
+    if run([str(py_exe), "-c", "import onnxruntime"]) != 0:
+        run([str(py_exe), "-m", "pip", "install", "onnxruntime"])
 
     # Initialize local directories, SQLite schema, and save hardware profile
     env = dict(os.environ)
@@ -124,4 +158,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

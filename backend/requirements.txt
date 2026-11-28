@@ -26,12 +26,13 @@ openpyxl>=3.1.5
 beautifulsoup4>=4.12.3
 lxml>=5.3.0
 rapidocr>=3.0.0
+onnxruntime>=1.20.0; sys_platform != "win32"
 pillow>=10.4.0
 pyyaml>=6.0.2
 
 # Local LLM Inference (installed per-hardware in scripts/setup.py; CPU/Vulkan/CUDA)
 # llama-cpp-python>=0.3.16
-# onnxruntime-directml>=1.20.0  # Windows Intel/AMD GPU acceleration
+# onnxruntime-directml>=1.20.0  # Windows GPU acceleration (or onnxruntime on Windows CPU-only)
 
 # Testing
 pytest>=8.3.0

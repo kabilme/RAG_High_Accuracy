@@ -33,9 +33,25 @@ class OCRProcessor:
             if self._engine is not None:
                 return self._engine
             try:
-                from rapidocr import RapidOCR
+                from rapidocr import EngineType, RapidOCR
 
-                self._engine = RapidOCR()
+                try:
+                    self._engine = RapidOCR()
+                except Exception as ort_exc:
+                    if "onnxruntime" in str(ort_exc).lower():
+                        logger.warning(
+                            "RapidOCR ONNXRuntime unavailable (%s); falling back to RapidOCR PyTorch backend.",
+                            ort_exc,
+                        )
+                        self._engine = RapidOCR(
+                            params={
+                                "Det.engine_type": EngineType.TORCH,
+                                "Cls.engine_type": EngineType.TORCH,
+                                "Rec.engine_type": EngineType.TORCH,
+                            }
+                        )
+                    else:
+                        raise
                 return self._engine
             except Exception as exc:
                 self._init_error = str(exc)

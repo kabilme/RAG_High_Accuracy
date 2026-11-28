@@ -221,6 +221,7 @@ python -m venv .venv
 # 2C. If you have CPU-only (no compatible GPU):
 .\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 .\.venv\Scripts\python.exe -m pip install https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38/llama_cpp_python-0.3.38-py3-none-win_amd64.whl
+.\.venv\Scripts\python.exe -m pip install onnxruntime
 
 # 3. Install core backend dependencies
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
