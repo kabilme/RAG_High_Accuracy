@@ -1,0 +1,46 @@
+# Python & Virtual Environment
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Local Models (large binaries & HF caches)
+models/llm/*
+models/embeddings/*
+models/reranker/*
+models/runtime/*
+!models/llm/.gitkeep
+!models/embeddings/.gitkeep
+!models/reranker/.gitkeep
+
+# Local Storage & Databases
+storage/documents/*
+storage/processed/*
+storage/vector_db/*
+storage/indexes/*
+storage/sqlite/*
+!storage/documents/.gitkeep
+!storage/processed/.gitkeep
+!storage/vector_db/.gitkeep
+!storage/indexes/.gitkeep
+!storage/sqlite/.gitkeep
+
+# Logs & Evaluation outputs
+logs/*
+evaluation/reports/*
+!logs/.gitkeep
+!evaluation/reports/.gitkeep
+!evaluation/test_cases/.gitkeep
+
+# Environment
+.env
+backend/.env
+*.local
