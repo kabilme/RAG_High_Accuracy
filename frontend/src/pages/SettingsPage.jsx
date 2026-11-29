@@ -409,6 +409,52 @@ export default function SettingsPage({ onChanged }) {
           </button>
         </div>
       </form>
+
+      {/* External Site Embed Snippets */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Embeddable External Site Chat Window
+            </h3>
+            <p className="mt-0.5 text-slate-400">
+              Displays only conversation messages and Online/Offline status with zero technical metadata exposed.
+            </p>
+          </div>
+          <a
+            href="/embed"
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 font-medium text-cyan-300 hover:bg-slate-700"
+          >
+            Open Widget Preview
+          </a>
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-2">
+          <div>
+            <div className="mb-1 text-[11px] font-medium text-slate-300">Floating Bubble Script (External HTML)</div>
+            <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] text-slate-300">
+{`<script
+  src="${window.location.origin}/embed-widget.js"
+  data-title="Assistant"
+  data-theme="dark"
+  data-position="bottom-right"
+></script>`}
+            </pre>
+          </div>
+          <div>
+            <div className="mb-1 text-[11px] font-medium text-slate-300">Direct Iframe Embed</div>
+            <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] text-slate-300">
+{`<iframe
+  src="${window.location.origin}/embed?title=Assistant&theme=dark"
+  style="width:100%;height:560px;border:0;border-radius:12px;"
+  title="Chat Assistant"
+></iframe>`}
+            </pre>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

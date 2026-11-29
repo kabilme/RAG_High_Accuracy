@@ -359,6 +359,31 @@ To customize environment defaults, copy [backend/.env.example](backend/.env.exam
 
 ---
 
+## Embeddable Chat Window for External Sites
+
+You can embed a clean chat widget on any external website. The embeddable window exposes **only** conversation messages and an **Online / Offline** status indicator — all model names, hardware devices, retrieval scores, and backend metrics are stripped by the `/api/embed/*` endpoints.
+
+- **Floating bubble launcher** (paste before `</body>` on any external HTML page):
+  ```html
+  <script
+    src="http://127.0.0.1:8000/embed-widget.js"
+    data-title="Assistant"
+    data-theme="dark"
+    data-position="bottom-right"
+  ></script>
+  ```
+- **Direct iframe embed**:
+  ```html
+  <iframe
+    src="http://127.0.0.1:8000/embed?title=Assistant&theme=dark"
+    style="width:100%;height:560px;border:0;border-radius:12px;"
+    title="Assistant"
+  ></iframe>
+  ```
+  Supported query parameters / script attributes: `title`, `theme` (`dark` | `light`), `accent` (hex color), `welcome`, `placeholder`, and optional `doc_ids` (comma-separated scope filter).
+
+---
+
 ## CLI Utilities & Automated Tests
 
 - **Inspect detected hardware & planned devices**:

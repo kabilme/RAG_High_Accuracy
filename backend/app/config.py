@@ -38,6 +38,8 @@ class AppSettings(BaseSettings):
             "http://localhost:8000",
         ]
     )
+    embed_allowed_origins: list[str] = Field(default_factory=lambda: ["*"])
+    embed_title: str = "Assistant"
 
     # Hardware & Execution
     execution_mode: Literal["auto", "gpu_preferred", "cpu_only"] = "auto"

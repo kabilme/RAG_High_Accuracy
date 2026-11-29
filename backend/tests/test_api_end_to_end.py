@@ -68,3 +68,70 @@ def test_api_end_to_end_lifecycle(isolated_settings: AppSettings, sample_files: 
         assert r_del.status_code == 200
         r_list = client.get("/api/documents")
         assert r_list.json()["documents"] == []
+
+
+def test_embed_endpoints_hide_technical_details(isolated_settings: AppSettings, monkeypatch) -> None:
+    app = create_app(app_settings=isolated_settings, load_models_on_startup=False)
+    with TestClient(app) as client:
+        # 1. Status exposes only online boolean
+        r_off = client.get("/api/embed/status")
+        assert r_off.status_code == 200
+        assert r_off.json() == {"online": False}
+        assert r_off.headers.get("access-control-allow-origin") == "*"
+
+        # 2. Offline embed ask returns clean non-technical offline message
+        r_ask_off = client.post("/api/embed/ask", json={"query": "Hello?"})
+        assert r_ask_off.status_code == 200
+        body_off = r_ask_off.json()
+        assert body_off["online"] is False
+        assert "offline" in body_off["message"]["content"].lower()
+
+        # 3. Online embed ask strips internal citations/technical metadata
+        container = client.app.state.container
+        monkeypatch.setattr(container.llama_engine, "is_ready", lambda: True)
+        from backend.app.database.schemas import CitationReference, MessageRecord, RetrievalInspection
+        from backend.app.utils.helpers import utc_now_iso
+
+        def fake_ask(_req):
+            return (
+                "conv_embed_1",
+                MessageRecord(
+                    message_id="msg_1",
+                    conversation_id="conv_embed_1",
+                    role="assistant",
+                    content="Our office opens at 9 AM [Source: Guide.pdf, Page: 1, Section: Hours].",
+                    created_at=utc_now_iso(),
+                    sources=[
+                        CitationReference(
+                            citation_id=1,
+                            citation_reference="[Source: Guide.pdf, Page: 1, Section: Hours]",
+                            chunk_id="chk_secret",
+                            document_id="doc_secret",
+                            filename="Guide.pdf",
+                            page_number=1,
+                            rerank_score=8.5,
+                        )
+                    ],
+                    inspection=RetrievalInspection(original_query="hours", processed_query="hours"),
+                    validation_summary={"model_used": "qwen2.5-1.5b-instruct-q4_k_m.gguf", "total_duration_ms": 120.0},
+                ),
+            )
+
+        monkeypatch.setattr(container.chat_service, "ask", fake_ask)
+        r_on = client.get("/api/embed/status")
+        assert r_on.json() == {"online": True}
+
+        r_ask_on = client.post("/api/embed/ask", json={"query": "When do you open?"})
+        assert r_ask_on.status_code == 200
+        body_on = r_ask_on.json()
+        assert body_on["online"] is True
+        assert body_on["message"]["content"] == "Our office opens at 9 AM."
+        serialized = str(body_on).lower()
+        for forbidden in ("qwen", "vulkan", "model_used", "inspection", "validation_summary", "rerank_score", "chunk_id", "guide.pdf"):
+            assert forbidden not in serialized
+
+        # 4. Embed widget JS is served with permissive CORS
+        r_js = client.get("/embed-widget.js")
+        assert r_js.status_code == 200
+        assert "embed?" in r_js.text
+        assert r_js.headers.get("access-control-allow-origin") == "*"
