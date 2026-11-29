@@ -125,8 +125,12 @@ def start_services(backend_port: int = 8000, frontend_port: int = 5173) -> int:
     env["PYTHONUTF8"] = "1"
 
     creation_flags = 0
+    startup_info = None
     if platform.system() == "Windows":
-        creation_flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        creation_flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+        startup_info = subprocess.STARTUPINFO()
+        startup_info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup_info.wShowWindow = subprocess.SW_HIDE
 
     backend_out_path = LOGS_DIR / "backend_stdout.log"
     backend_err_path = LOGS_DIR / "backend_stderr.log"
@@ -153,6 +157,7 @@ def start_services(backend_port: int = 8000, frontend_port: int = 5173) -> int:
         stdout=backend_out,
         stderr=backend_err,
         creationflags=creation_flags,
+        startupinfo=startup_info,
         close_fds=True,
     )
     BACKEND_PID_FILE.write_text(str(backend_proc.pid), encoding="utf-8")
@@ -177,6 +182,7 @@ def start_services(backend_port: int = 8000, frontend_port: int = 5173) -> int:
             stdout=fe_out,
             stderr=fe_err,
             creationflags=creation_flags,
+            startupinfo=startup_info,
             close_fds=True,
         )
         FRONTEND_PID_FILE.write_text(str(frontend_proc.pid), encoding="utf-8")

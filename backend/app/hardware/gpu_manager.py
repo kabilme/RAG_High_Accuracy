@@ -106,6 +106,7 @@ class GPUManager:
                         ],
                         text=True,
                         timeout=3,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     )
                     parts = [p.strip() for p in out.strip().splitlines()[0].split(",")]
                     return {

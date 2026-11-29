@@ -204,6 +204,7 @@ class LlamaEngine:
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         self._server_url = f"http://127.0.0.1:{port}"
         deadline = time.time() + 45.0

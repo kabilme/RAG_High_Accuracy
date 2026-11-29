@@ -242,6 +242,7 @@ class HardwareDetector:
                     ],
                     text=True,
                     timeout=5,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
                 for line in out.strip().splitlines():
                     parts = [p.strip() for p in line.split(",")]
@@ -310,6 +311,7 @@ class HardwareDetector:
                 capture_output=True,
                 text=True,
                 timeout=6,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             text = res.stdout or ""
             devices: list[dict[str, Any]] = []
