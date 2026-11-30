@@ -16,6 +16,7 @@ from backend.app.rag.answer_validator import AnswerValidationResult, AnswerValid
 from backend.app.rag.citation_validator import CitationValidator
 from backend.app.retrieval.context_builder import ContextBuilder
 from backend.app.retrieval.hybrid_retriever import HybridRetriever
+from backend.app.utils.helpers import deduplicate_repetitions
 
 
 @dataclass
@@ -127,6 +128,8 @@ class RAGPipeline:
                 conversation_history=conversation_history,
             )
         gen_ms = (time.perf_counter() - t_gen) * 1000.0
+        if sufficient:
+            raw_answer = deduplicate_repetitions(raw_answer) or raw_answer
 
         cit_res = self.citation_validator.validate(raw_answer, selected_chunks)
         ans_val = self.answer_validator.validate_answer(query, cit_res.cleaned_answer, selected_chunks)
@@ -201,6 +204,8 @@ class RAGPipeline:
 
         gen_ms = (time.perf_counter() - t_gen) * 1000.0
         raw_answer = "".join(chunks_out).strip() or INSUFFICIENT_EVIDENCE_RESPONSE
+        if sufficient:
+            raw_answer = deduplicate_repetitions(raw_answer) or raw_answer
 
         cit_res = self.citation_validator.validate(raw_answer, selected_chunks)
         ans_val = self.answer_validator.validate_answer(query, cit_res.cleaned_answer, selected_chunks)

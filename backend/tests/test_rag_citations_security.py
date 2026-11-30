@@ -5,11 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from backend.app.container import AppContainer
+from backend.app.llm.llama_engine import LlamaEngine
 from backend.app.llm.prompt_templates import INSUFFICIENT_EVIDENCE_RESPONSE, build_rag_messages
 from backend.app.rag.answer_validator import AnswerValidator
 from backend.app.rag.citation_validator import CitationValidator
 from backend.app.retrieval.context_builder import ContextBuilder
 from backend.app.utils.file_validation import FileValidationError, safe_resolve_under
+from backend.app.utils.helpers import deduplicate_repetitions, has_repetition_loop
 
 
 def test_citation_validator_removes_fabricated_sources_and_invalid_pages(
@@ -176,4 +178,77 @@ def test_stage_6_blocks_ungrounded_hallucination_and_clears_sources(
     assert "299,792,458" not in res.answer
     assert res.sources == []
     assert "299,792,458" in res.validation.ungrounded_numbers
+
+
+def test_deduplicate_repetitions_removes_looping_paragraphs_and_preserves_formatting() -> None:
+    repeated_block = (
+        'The provision states:\n\n'
+        '(1) The State shall make special provision for the welfare of eligible groups and prevent discrimination.\n\n'
+        'This clause covers education, employment opportunities, housing, and healthcare support.'
+    )
+    looped = (
+        f"Summary of safeguards [Source: doc.pdf, Page: 1, Section: Policy].\n\n"
+        f"{repeated_block}\n\n"
+        + "\n\n".join([repeated_block] * 5)
+        + "\n\nThis clause covers"
+    )
+    cleaned = deduplicate_repetitions(looped)
+    assert cleaned.count("The State shall make special provision") == 1
+    assert cleaned.count("education, employment opportunities") == 1
+    assert not cleaned.endswith("This clause covers")
+    assert "[Source: doc.pdf, Page: 1, Section: Policy]" in cleaned
+
+    # Preserve Markdown tables and distinct numbered lists
+    structured = (
+        "1. Annual leave is 22 days per year for full-time staff.\n"
+        "2. Sick leave is 10 days per year for full-time staff.\n\n"
+        "| Plan | Days |\n| --- | --- |\n| Standard | 22 |"
+    )
+    assert deduplicate_repetitions(structured) == structured
+
+
+def test_streaming_loop_guard_stops_runaway_repetition_early() -> None:
+    unit = (
+        "These provisions mandate educational support, housing aid, and workplace protections for eligible citizens. "
+    )
+    tokens = [w + " " for w in (unit * 8).split()]
+    emitted = "".join(LlamaEngine._iter_with_repetition_guard(iter(tokens), cancel_event=None))
+    assert has_repetition_loop(unit * 3) is True
+    # Stopped well before emitting all 8 repeats
+    assert len(emitted) < len(unit) * 3.5
+
+
+def test_context_builder_skips_overlapping_same_doc_chunks() -> None:
+    builder = ContextBuilder()
+    shared = (
+        "Employees must use WireGuard VPN with MFA certificates when connecting remotely. "
+        "Unauthorized split tunneling is prohibited under security policy. "
+        "All hardware security incidents must be reported within two hours."
+    )
+    candidates = [
+        {
+            "chunk_id": "chk_a",
+            "document_id": "doc1",
+            "filename": "Handbook.pdf",
+            "page_number": 4,
+            "sequence_number": 1,
+            "text": f"Remote Access Section. {shared}",
+        },
+        {
+            "chunk_id": "chk_b",
+            "document_id": "doc1",
+            "filename": "Handbook.pdf",
+            "page_number": 4,
+            "sequence_number": 2,
+            "text": (
+                "Introductory offset prefix covering general compliance procedures across branch offices, "
+                "remote workstations, engineering teams, contractors, vendors, temporary staff, and regional "
+                "subsidiaries for annual audits and internal reporting reviews across all operational divisions.\n"
+                + shared
+            ),
+        },
+    ]
+    ctx = builder.build(candidates, max_chunks=4, max_context_tokens=1500)
+    assert len(ctx.selected_chunks) == 1
+    assert ctx.selected_chunks[0]["chunk_id"] == "chk_a"
 

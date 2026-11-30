@@ -54,7 +54,10 @@ class AppSettings(BaseSettings):
     temperature: float = Field(default=0.1, ge=0.0, le=2.0)
     top_p: float = Field(default=0.9, ge=0.05, le=1.0)
     max_tokens: int = Field(default=1024, ge=32, le=16384)
-    repeat_penalty: float = Field(default=1.1, ge=1.0, le=2.0)
+    repeat_penalty: float = Field(default=1.18, ge=1.0, le=2.0)
+    repeat_last_n: int = Field(default=256, ge=0, le=2048)
+    presence_penalty: float = Field(default=0.25, ge=0.0, le=2.0)
+    frequency_penalty: float = Field(default=0.2, ge=0.0, le=2.0)
 
     # Embedding Engine
     embedding_model: str = "BAAI/bge-small-en-v1.5"

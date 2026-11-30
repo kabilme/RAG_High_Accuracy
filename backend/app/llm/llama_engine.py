@@ -15,7 +15,11 @@ from backend.app.config import AppSettings
 from backend.app.hardware.device_manager import DeviceManager
 from backend.app.hardware.gpu_manager import GPUManager
 from backend.app.llm.model_manager import LLMModelManager
-from backend.app.utils.helpers import estimate_tokens
+from backend.app.utils.helpers import (
+    deduplicate_repetitions,
+    estimate_tokens,
+    has_repetition_loop,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +173,7 @@ class LlamaEngine:
                 n_batch=n_batch,
                 n_threads=n_threads,
                 n_threads_batch=n_threads,
+                last_n_tokens_size=self.settings.repeat_last_n,
                 verbose=False,
             )
             # Quick smoke verification on GPU offload so silent init failures are caught immediately
@@ -321,7 +326,7 @@ class LlamaEngine:
         repeat_penalty: float | None = None,
     ) -> str:
         """Run synchronous chat completion with automatic GPU OOM -> CPU recovery."""
-        return "".join(
+        raw = "".join(
             self.stream_generate(
                 messages=messages,
                 temperature=temperature,
@@ -330,6 +335,7 @@ class LlamaEngine:
                 repeat_penalty=repeat_penalty,
             )
         )
+        return deduplicate_repetitions(raw)
 
     def stream_generate(
         self,
@@ -385,6 +391,29 @@ class LlamaEngine:
             if stream_id:
                 self.cleanup_stream(stream_id)
 
+    @staticmethod
+    def _iter_with_repetition_guard(
+        token_stream: Iterator[str],
+        cancel_event: threading.Event | None,
+    ) -> Iterator[str]:
+        """Yield tokens incrementally while halting runaway multi-sentence/paragraph loops early."""
+        acc_parts: list[str] = []
+        acc_len = 0
+        tok_count = 0
+        for tok in token_stream:
+            if cancel_event and cancel_event.is_set():
+                break
+            if not tok:
+                continue
+            yield tok
+            acc_parts.append(tok)
+            acc_len += len(tok)
+            tok_count += 1
+            if acc_len >= 160 and (tok_count % 12 == 0 or any(ch in tok for ch in "\n.!?\r")):
+                if has_repetition_loop("".join(acc_parts)):
+                    logger.warning("Detected repetitive generation loop after %d chars; halting stream early.", acc_len)
+                    break
+
     def _stream_once(
         self,
         messages: list[dict[str, str]],
@@ -402,18 +431,22 @@ class LlamaEngine:
                     top_p=top_p,
                     max_tokens=max_tokens,
                     repeat_penalty=repeat_penalty,
+                    presence_penalty=self.settings.presence_penalty,
+                    frequency_penalty=self.settings.frequency_penalty,
                     stream=True,
                 )
-                for chunk in stream:
-                    if cancel_event and cancel_event.is_set():
-                        break
-                    choices = chunk.get("choices", [])
-                    if not choices:
-                        continue
-                    delta = choices[0].get("delta", {})
-                    tok = delta.get("content")
-                    if tok:
-                        yield tok
+
+                def _local_tokens() -> Iterator[str]:
+                    for chunk in stream:
+                        choices = chunk.get("choices", [])
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta", {})
+                        tok = delta.get("content")
+                        if tok:
+                            yield tok
+
+                yield from self._iter_with_repetition_guard(_local_tokens(), cancel_event)
             return
 
         if self._server_url:
@@ -425,23 +458,28 @@ class LlamaEngine:
                 "top_p": top_p,
                 "max_tokens": max_tokens,
                 "repeat_penalty": repeat_penalty,
+                "repeat_last_n": self.settings.repeat_last_n,
+                "presence_penalty": self.settings.presence_penalty,
+                "frequency_penalty": self.settings.frequency_penalty,
                 "stream": True,
             }
             with httpx.stream("POST", f"{self._server_url}/v1/chat/completions", json=payload, timeout=180.0) as resp:
                 resp.raise_for_status()
-                for line in resp.iter_lines():
-                    if cancel_event and cancel_event.is_set():
-                        break
-                    if not line or not line.startswith("data: "):
-                        continue
-                    data_str = line[6:].strip()
-                    if data_str == "[DONE]":
-                        break
-                    data = _json.loads(data_str)
-                    delta = data.get("choices", [{}])[0].get("delta", {})
-                    tok = delta.get("content")
-                    if tok:
-                        yield tok
+
+                def _server_tokens() -> Iterator[str]:
+                    for line in resp.iter_lines():
+                        if not line or not line.startswith("data: "):
+                            continue
+                        data_str = line[6:].strip()
+                        if data_str == "[DONE]":
+                            break
+                        data = _json.loads(data_str)
+                        delta = data.get("choices", [{}])[0].get("delta", {})
+                        tok = delta.get("content")
+                        if tok:
+                            yield tok
+
+                yield from self._iter_with_repetition_guard(_server_tokens(), cancel_event)
             return
 
         raise RuntimeError("No active llama.cpp backend initialized.")

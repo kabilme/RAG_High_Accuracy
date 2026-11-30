@@ -35,6 +35,7 @@ class ContextBuilder:
         # Deduplicate near-identical passages while preserving multi-source coverage
         selected: list[dict[str, Any]] = []
         seen_signatures: set[str] = set()
+        seen_doc_sentences: dict[str, set[str]] = {}
         used_tokens = 0
 
         # Pass 1: Ensure diversity across top supporting documents first
@@ -55,6 +56,19 @@ class ContextBuilder:
             sig = re.sub(r"\s+", " ", cand["text"][:300].lower()).strip()
             if sig in seen_signatures:
                 continue
+
+            doc_id = cand["document_id"]
+            cand_sents = {
+                re.sub(r"\s+", " ", s.lower()).strip()
+                for s in re.split(r"(?<=[.!?])\s+|\n+", cand["text"])
+                if len(s.strip()) >= 25
+            }
+            prior_sents = seen_doc_sentences.get(doc_id, set())
+            if cand_sents and prior_sents:
+                overlap = len(cand_sents & prior_sents) / len(cand_sents)
+                if overlap >= 0.70:
+                    continue
+
             seen_signatures.add(sig)
 
             block = self._format_evidence_block(len(selected) + 1, cand)
@@ -63,6 +77,8 @@ class ContextBuilder:
                 continue
             selected.append(cand)
             used_tokens += btok
+            if cand_sents:
+                seen_doc_sentences.setdefault(doc_id, set()).update(cand_sents)
 
         # Restore logical document & sequence order so procedural steps and tables flow naturally
         selected.sort(key=lambda c: (c["filename"], c["page_number"], c.get("sequence_number", 0)))
